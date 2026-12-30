@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2027 Savings Book</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    body {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 20px;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+
+    .stats {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin: 16px 0;
+      padding: 14px;
+      background: #ffffff;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .controls input {
+      flex: 1;
+      padding: 10px;
+      font-size: 16px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+    }
+
+    .controls button {
+      padding: 10px 18px;
+      background: #0f766e;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .controls .secondary-btn {
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+      gap: 8px;
+    }
+
+    .box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 14px 6px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.2s ease;
+    }
+
+    .box:hover {
+      border-color: #0f766e;
+      transform: translateY(-2px);
+    }
+
+    .box.scratched {
+      background: #dcfce7;
+      border-color: #86efac;
+      color: #166534;
+      text-decoration: line-through;
+      opacity: 0.7;
+    }
+
+    .box-date {
+      font-size: 11px;
+      font-weight: 400;
+      text-decoration: none;
+    }
+
+    .log {
+      margin-top: 28px;
+      padding: 16px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+    }
+
+    .log ul {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0 0;
+    }
+
+    .log li {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-bottom: 1px solid #f1f5f9;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>2027 Savings Book</h1>
+    <p id="dateInfo">1 Jan 2027 – 31 Dec 2027</p>
+  </header>
+
+  <section class="stats">
+    <div>Saved: <strong id="totalSaved">₹0</strong></div>
+    <div>Remaining: <strong id="remaining">₹66,795</strong></div>
+    <div>Progress: <strong id="daysDone">0 / 365</strong></div>
+  </section>
+
+  <form id="entryForm" class="controls">
+    <input type="number" id="amountInput" min="1" max="365" placeholder="Enter ₹1 to ₹365" required />
+    <button type="submit">Scratch Off</button>
+    <button type="button" id="randomBtn" class="secondary-btn">Pick Random</button>
+  </form>
+
+  <main id="grid" class="grid"></main>
+
+  <section class="log">
+    <h2>Saved History</h2>
+    <ul id="logList"></ul>
+  </section>
+
+  <script>
+    const TOTAL_DAYS = 365;
+    const GOAL_AMOUNT = (TOTAL_DAYS * (TOTAL_DAYS + 1)) / 2;
+    const STORAGE_KEY = "savings_book_2027_v2";
+
+    let savedRecords = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+
+    const gridEl = document.getElementById("grid");
+    const totalSavedEl = document.getElementById("totalSaved");
+    const remainingEl = document.getElementById("remaining");
+    const daysDoneEl = document.getElementById("daysDone");
+    const entryForm = document.getElementById("entryForm");
+    const amountInput = document.getElementById("amountInput");
+    const randomBtn = document.getElementById("randomBtn");
+    const logListEl = document.getElementById("logList");
+
+    function getTodayDate() {
+      return new Date().toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric"
+      });
+    }
+
+    function render() {
+      const savedNumbers = Object.keys(savedRecords).map(Number);
+      const totalSaved = savedNumbers.reduce((sum, num) => sum + num, 0);
+      const remaining = GOAL_AMOUNT - totalSaved;
+
+      totalSavedEl.textContent = "₹" + totalSaved.toLocaleString("en-IN");
+      remainingEl.textContent = "₹" + remaining.toLocaleString("en-IN");
+      daysDoneEl.textContent = `${savedNumbers.length} / ${TOTAL_DAYS}`;
+
+      gridEl.innerHTML = "";
+
+      for (let i = 1; i <= TOTAL_DAYS; i++) {
+        const btn = document.createElement("button");
+        btn.className = "box";
+
+        const amountLabel = document.createElement("span");
+        amountLabel.textContent = "₹" + i;
+        btn.appendChild(amountLabel);
+
+        if (savedRecords[i]) {
+          btn.classList.add("scratched");
+          btn.title = "Saved on " + savedRecords[i];
+
+          const dateLabel = document.createElement("small");
+          dateLabel.className = "box-date";
+          dateLabel.textContent = savedRecords[i].slice(0, 6);
+          btn.appendChild(dateLabel);
+        }
+
+        btn.addEventListener("click", () => toggleNumber(i));
+        gridEl.appendChild(btn);
+      }
+
+      logListEl.innerHTML = "";
+
+      if (savedNumbers.length === 0) {
+        logListEl.innerHTML = "<li>No savings recorded yet.</li>";
+        return;
+      }
+
+      for (const num of savedNumbers) {
+        const li = document.createElement("li");
+
+        const leftText = document.createElement("strong");
+        leftText.textContent = "₹" + num;
+
+        const rightText = document.createElement("span");
+        rightText.textContent = savedRecords[num];
+
+        li.appendChild(leftText);
+        li.appendChild(rightText);
+        logListEl.appendChild(li);
+      }
+    }
+
+    function saveAndRender() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(savedRecords));
+      render();
+    }
+
+    function toggleNumber(num) {
+      if (savedRecords[num]) {
+        delete savedRecords[num];
+      } else {
+        savedRecords[num] = getTodayDate();
+      }
+      saveAndRender();
+    }
+
+    function pickRandomAmount() {
+      const remaining = [];
+
+      for (let i = 1; i <= TOTAL_DAYS; i++) {
+        if (!savedRecords[i]) {
+          remaining.push(i);
+        }
+      }
+
+      if (remaining.length === 0) {
+        alert("You completed all 365 days!");
+        return;
+      }
+
+      const randomIndex = Math.floor(Math.random() * remaining.length);
+      amountInput.value = remaining[randomIndex];
+      amountInput.focus();
+    }
+
+    entryForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const value = parseInt(amountInput.value, 10);
+
+      if (isNaN(value) || value < 1 || value > TOTAL_DAYS) {
+        alert("Please enter a whole number between 1 and 365.");
+        return;
+      }
+
+      if (!savedRecords[value]) {
+        savedRecords[value] = getTodayDate();
+        saveAndRender();
+      } else {
+        alert(`₹${value} was already saved on ${savedRecords[value]}!`);
+      }
+
+      amountInput.value = "";
+    });
+
+    randomBtn.addEventListener("click", pickRandomAmount);
+
+    render();
+  </script>
+</body>
+</html>
